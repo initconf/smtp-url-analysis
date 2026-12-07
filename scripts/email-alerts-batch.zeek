@@ -3,7 +3,7 @@ module SMTPurl;
 export {
 	## Tunables
 	# How long to wait before emailing multiple message lines
-	const emailbatchdelta: interval = 1mins &redef;
+	const emailbatchdelta: interval = 1 mins &redef;
 
 	# Where to send notification
 	const batch_notice_email: string = "" &redef;
@@ -27,14 +27,14 @@ export {
 
 	global expire_alerts: function(t: table[string, addr] of alert_rec, idx: any)
 	    : interval;
-	global alerts: table[string, addr] of alert_rec &create_expire=1mins
+	global alerts: table[string, addr] of alert_rec &create_expire=1 mins
 	    &expire_func=expire_alerts;
 
 	global batch_notice_2: function(n: Notice::Info);
 }
 
 function batch_notice_2(n: Notice::Info)
-	{
+{
 	local note: string = fmt("%s", n$note);
 	local ip: addr = n$src;
 
@@ -44,8 +44,7 @@ function batch_notice_2(n: Notice::Info)
 	local mail_info = parts[1];
 	local http_fq = parts[2];
 
-	if ( [ note, ip ] !in alerts )
-		{
+	if ( [note, ip] !in alerts ) {
 		local a: alert_rec;
 		a$urls = set();
 		a$mail_info = mail_info;
@@ -54,18 +53,18 @@ function batch_notice_2(n: Notice::Info)
 		a$c = n$id;
 		a$uid = n$uid;
 		alerts[note, ip] = a;
-		}
+	}
 
 	if ( url !in alerts[note, ip]$urls )
 		add alerts[note, ip]$urls[url];
-	}
+}
 
 function expire_alerts(t: table[string, addr] of alert_rec, idx: any): interval
-	{
+{
 	local note: string;
 	local ip: addr;
 
-	[ note, ip ] = idx;
+	[note, ip] = idx;
 	local temp = fmt("/tmp/email.%d,%s", getpid(), note);
 	# don't map "\n" -> "^J"
 	local f: file = open(temp) &raw_output;
@@ -86,19 +85,11 @@ function expire_alerts(t: table[string, addr] of alert_rec, idx: any): interval
 @endif
 	close(f);
 	local subj = fmt("[Bro] %s ", note);
-	print fmt("Firing system command with mail -s '%s' %s < %s ; rm %s", subj,
-	    batch_notice_email, temp, temp);
-	system(fmt("mail -s '%s' %s < %s ; rm %s", subj, batch_notice_email, temp,
-	    temp));
+	system(fmt("mail -s '%s' %s < %s ; rm %s", subj, batch_notice_email, temp, temp));
 
-	return 0secs;
-	}
+	return 0 secs;
+}
 
 #
 # Note: zeek_done() is called after persistent state is saved
 #
-event zeek_done()
-	{
-	for ( [a, i] in alerts )
-		print fmt("%s", alerts[a, i]);
-	}

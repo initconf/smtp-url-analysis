@@ -1,13 +1,15 @@
 module SMTPurl;
 
 export {
-	global STATS_TIME: interval = 10mins;
+	global STATS_TIME: interval = 10 mins;
 
-	redef enum Notice::Type += { WRITER_POSTGRESQL_CRASH, };
+	redef enum Notice::Type += {
+		WRITER_POSTGRESQL_CRASH,
+	};
 }
 
 event zeek_done()
-	{
+{
 	return;
 
 	for ( a in AddressBook )
@@ -21,10 +23,10 @@ event zeek_done()
 
 	for ( l in smtp_from_email )
 		print fmt("FROM_EMAIL: %s", smtp_from_email[l]);
-	}
+}
 
 event zeek_done()
-	{
+{
 	return;
 
 	print fmt("########### from_name #################");
@@ -44,29 +46,27 @@ event zeek_done()
 
 	for ( to_email in email_recv_to_address )
 		print fmt("TO_EMAIL: %s, %s", to_email, email_recv_to_address[to_email]);
-	}
+}
 
 event log_stats()
-	{
+{
 	log_reporter(fmt("STATS: mail_links: %s, smtp_from: %s, smtp_from_name: %s, smtp_from_email: %s, http_fqdn: %s, email_recv_to_name: %s, email_recv_to_address: %s",
 	    |SMTPurl::mail_links|, |SMTPurl::smtp_from|,
 	    |SMTPurl::smtp_from_name|, |SMTPurl::smtp_from_email|,
 	    |SMTPurl::http_fqdn|, |SMTPurl::email_recv_to_name|,
 	    |SMTPurl::email_recv_to_address|), 0);
 	schedule STATS_TIME { SMTPurl::log_stats() };
-	}
+}
 
 event zeek_init()
-	{
+{
 	schedule STATS_TIME { SMTPurl::log_stats() };
-	}
+}
 
 event reporter_error(t: time, msg: string, location: string)
-	{
-	print fmt("EVENT: bro-done Reporter ERROR: %s, %s, %s", t, msg, location);
+{
 
-	if ( /WRITER_POSTGRESQL/ in msg )
-		{
-		NOTICE([ $note=SMTPurl::WRITER_POSTGRESQL_CRASH, $msg=msg ]);
-		}
+	if ( /WRITER_POSTGRESQL/ in msg ) {
+		NOTICE([$note=SMTPurl::WRITER_POSTGRESQL_CRASH, $msg=msg]);
 	}
+}

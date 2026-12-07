@@ -1,0 +1,20 @@
+# The test network: 10.1.0.0/16 is local. No site settings, no feeds.
+redef Site::private_address_space_is_local = F;
+redef Site::local_nets = { 10.1.0.0/16 };
+redef SMTPurl::site_domain = /^$/;
+redef SMTPurl::site_sub_domains = /^$/;
+redef SMTPurl::site_email = /^$/;
+redef SMTPurl::ignore_fp_links = /^$/;
+redef SMTPurl::ignore_site_links = /^$/;
+redef SMTPurl::ignore_mailfroms = /^$/;
+redef SMTPurl::ignore_notification_emails = set();
+redef SMTPurl::suspicious_file_types = /\.pdf/;
+redef SMTPurl::ignore_file_types = /\.png/;
+redef SMTPurl::suspicious_text_in_url = /exploit/;
+redef SMTPurl::suspicious_text_in_body = /phish/;
+redef SMTPurl::watch_mime_types = /application\/x-dosexec/;
+redef SMTPurl::smtp_indicator_feed = "";
+redef SMTPurl::ok_bulk_sender_ip_feed = "";
+redef SMTPurl::OPTIMIZATION = F;
+redef Config::config_files = set();
+redef table_expire_interval = 10 secs;

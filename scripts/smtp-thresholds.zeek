@@ -2,18 +2,31 @@
 
 module SMTPurl;
 
-# to do :
+#@load ./smtp-decode-encoded-word-subjects.bro
+
+### to do :
 # same subject: too many recipients
 # same sender: too many subjects
+#
 
 export {
+	#global smtp_debug=open_log_file("smtp-debug");  # zeek porting disabled
 
-	redef enum Notice::Type += { TargetedSubject, bcc_HighVolumeSubject,
-	    SubjectMassMail,
-		InternalBCCSender, InternalMassMail,
-		ExternalBCCSender, ExternalMassMail,
+	redef enum Notice::Type += {
+		TargetedSubject,
+		bcc_HighVolumeSubject,
+		SubjectMassMail,
+
+		InternalBCCSender,
+		InternalMassMail,
+
+		ExternalBCCSender,
+		ExternalMassMail,
+
 		SMTP_Invalid_rcptto,
-		ManyMsgOrigins, };
+
+		ManyMsgOrigins,
+	};
 
 	type smtp_thresholds: record {
 		start_time: time;
@@ -30,49 +43,75 @@ export {
 		msg_origin_ip: set[addr];
 	};
 
-	global smtp_activity: table[string] of smtp_thresholds &create_expire=4hrs; # zeek porting &persistent;
+	global smtp_activity: table[string] of smtp_thresholds &create_expire=4 hrs; # zeek porting &persistent;
 
 	type smtp_subjects: record {
 		sender: set[string];
 		recipients: set[string];
 	};
 
-	global smtp_subject_activity: table[string] of smtp_subjects &create_expire=4hrs; # zeek porting  &persistent ;
+	global smtp_subject_activity: table[string] of smtp_subjects &create_expire=4 hrs; # zeek porting  &persistent ;
 
-	# code for threshold determination
+	##### code for threshold determination
 
-	const smtp_threshold: vector of count = { 50, 100, 250, 500, 750, 1000, 2000,
-	    5000, 7500, 10000, 20000, 50000, 1000000,  } &redef;
+	const smtp_threshold: vector of count = {
+		50,
+		100,
+		250,
+		500,
+		750,
+		1000,
+		2000,
+		5000,
+		7500,
+		10000,
+		20000,
+		50000,
+		1000000,
+	} &redef;
 
-	global smtp_to_threshold_idx: table[string] of count &default=0 &write_expire=1day
-	    &redef;
+	global smtp_to_threshold_idx: table[string] of count &default=0 &write_expire=1 day &redef;
 
-	const smtp_subject_threshold: vector of count = { 25, 50, 100, 150, 200, 300,
-	    500, 750, 1000, 5000, 10000,  } &redef;
+	const smtp_subject_threshold: vector of count = {
+		25,
+		50,
+		100,
+		150,
+		200,
+		300,
+		500,
+		750,
+		1000,
+		5000,
+		10000,
+	} &redef;
 
 	global smtp_subject_threshold_idx: table[string] of count &default=0
-	    &write_expire=1day &redef;
+	    &write_expire=1 day &redef;
 
-	# prepare to digest data from feeds
+	##### prepare to digest data from feeds
 	type BulkSenderIdx: record {
 		mailfrom: string;
 	};
 
 	type BulkSenderVal: record {
 		mailfrom: string;
-		#comment: string &optional &default="null";
+	#comment: string &optional &default="null";
 	};
 
 	global ok_bulk_sender: table[string] of BulkSenderVal = table() &redef; # zeek porting synchronized
 
-	global ok_bulk_sender_ip_feed = fmt("%s/feeds/ok_bulk_senders.out", @DIR) &redef;
+	#global ok_bulk_sender_ip_feed = fmt("%s/feeds/smtp-thresholds::ok_bulk_sender", @DIR) &redef;
+	global ok_bulk_sender_ip_feed = "" &redef;
 
-	global ignore_smtp_subjects: pattern = /phenixbb/ &redef;
+	global ignore_smtp_subjects: pattern = /^$/ &redef;
 
 	global check_smtp_thresholds: function(rec: SMTP::Info);
 
 	global email_domain = /XXXX/ &redef;
-	global site_email: pattern = /@(.*\.)?lbl\.gov|@nersc\.gov|@es\.net/ &redef;
+	## Addresses at your site: tells internal senders from external ones
+	## and counts recipients at your site. The default matches nothing.
+	global site_email: pattern = /^$/ &redef;
 
 	const SUBJECT_THRESHOLD = 50;
 
@@ -80,52 +119,54 @@ export {
 	global pat = />|<| |\"|\'/;
 } #end of export
 
+#hook Notice::policy (n: Notice::Info) {
+#if ( n$note == SMTPurl::HighNumberRecepients)
+#             { add n$actions[Notice::ACTION_LOG];}
+#  }
+
+# sender_limits =  thresh_check(smtp_threshold, smtp_to_threshold_idx, mailfrom, n);
 function thresh_check(v: vector of count, idx: table[string] of count,
     orig: string, n: count): bool
-	{
-	if ( idx[orig] < |v| && n >= v[idx[orig]] )
-		{
+{
+	#print fmt ("check_smtp_threshold: orig: %s and IDX_orig: %s and n is: %s and v[idx[orig]] is: %s", orig, idx[orig], n, v[idx[orig]]);
+	if ( idx[orig] < |v| && n >= v[idx[orig]] ) {
 		++idx[orig];
 		return ( T );
-		}
-	else
+	} else
 		return ( F );
-	}
+}
 
 function duration_to_hour_mins_secs(dur: interval): string
-	{
-	if ( dur < 0sec )
+{
+	if ( dur < 0 sec )
 		return fmt("%dh%dm%ds", 0, 0, 0);
 
 	local dur_count = double_to_count(interval_to_double(dur));
 	local hour = dur_count / 3600;
 	local _mins = dur_count - ( ( dur_count / 3600 ) * 3600 );
 	return fmt("%dh%dm%ds", hour, _mins / 60, _mins % 60);
-	}
+}
 
 function clean_sender(sender: string): string
-	{
+{
 	#local pat = />|<| |\"|\'/;
 	local to_n = split_string(sender, /</);
 
 	local to_name: string;
 
-	if ( |to_n| == 1 )
-		{
+	if ( |to_n| == 1 ) {
 		to_name = strip(gsub(to_n[0], pat, ""));
-		}
-	else
-		{
+	} else {
 		to_name = strip(gsub(to_n[1], pat, ""));
-		}
+	}
 
 	to_name = to_lower(to_name);
 
 	return to_name;
-	}
+}
 
 function generate_threshold_notice(mailfrom: string): string
-	{
+{
 	local duration = duration_to_hour_mins_secs(smtp_activity[mailfrom]$end_time -
 	    smtp_activity[mailfrom]$start_time);
 	local n = |smtp_activity[mailfrom]$rcptto|;
@@ -134,143 +175,128 @@ function generate_threshold_notice(mailfrom: string): string
 	local p = |smtp_activity[mailfrom]$subject|;
 
 	local num = n + m;
-	local msg = string_cat("Sender: ", mailfrom, " sent emails to more than: ",
-	    fmt("%s [To: %s, Cc/Bcc: %s, reply_to: %s]", num, n, m, o),
-	    " recipients in ", fmt("%s", duration), " uniq subjects", fmt(
-	    " %s ", p));
+	local msg = string_cat("Sender: ", mailfrom, " sent emails to more than: ", fmt(
+	    "%s [To: %s, Cc/Bcc: %s, reply_to: %s]", num, n, m, o),
+	    " recipients in ", fmt("%s", duration), " uniq subjects", fmt(" %s ", p));
 
-	if ( |smtp_activity[mailfrom]$subject| < SUBJECT_THRESHOLD )
-		{
-		for ( s in smtp_activity[mailfrom]$subject )
-			{
-			##local suber = SMTPurl::decode_encoded_word(s);
-			#msg += fmt (" # [%s: %s] | ", s, smtp_activity[mailfrom]$subject[s]);
-			}
+	if ( |smtp_activity[mailfrom]$subject| < SUBJECT_THRESHOLD ) {
+		for ( s in smtp_activity[mailfrom]$subject ) { ##local suber = SMTPurl::decode_encoded_word(s);
+		#msg += fmt (" # [%s: %s] | ", s, smtp_activity[mailfrom]$subject[s]);
 		}
-	else
+	} else
 		msg += fmt("# [%s]", |smtp_activity[mailfrom]$subject|);
 
 	return msg;
-	}
+}
 
 function get_site_recipients_count(sender: string): count
-	{
+{
 	local site_recipient = 0;
 	local tset: set[string];
 
-	for ( to in smtp_activity[sender]$to )
-		{
-		if ( site_email in to )
-			{
+	for ( to in smtp_activity[sender]$to ) {
+		if ( site_email in to ) {
 			add tset[to];
-			}
 		}
+	}
 
-	for ( to in smtp_activity[sender]$rcptto )
-		{
+	for ( to in smtp_activity[sender]$rcptto ) {
 		if ( site_email in to )
 			add tset[to];
-		}
+	}
 
 	site_recipient = |tset|;
 
 	return site_recipient;
-	}
+}
 
 function process_rcptto(mailfrom: string, subject: string, rec: set[string])
-	{
-	for ( rcptto in rec )
-		{
+{
+	for ( rcptto in rec ) {
 		rcptto = strip(gsub(rcptto, pat, ""));
 		rcptto = to_lower(strip(gsub(rcptto, email_domain, "")));
 		rcptto = strip(gsub(rcptto, email_domain, ""));
+		#print smtp_debug,  fmt ("rcptto: %s", rcptto); # zeek porting disable
 
 		if ( rcptto !in smtp_activity[mailfrom]$rcptto )
 			add smtp_activity[mailfrom]$rcptto[rcptto];
 
 		if ( rcptto !in smtp_subject_activity[subject]$recipients )
 			add smtp_subject_activity[subject]$recipients[rcptto];
-		}
 	}
+}
 
 function process_to(mailfrom: string, subject: string, rec: set[string]): bool
-	{
+{
 	local is_bcc = F;
-	for ( to in rec )
-		{
+	for ( to in rec ) {
 		if ( /undisclosed-recipients/ in to )
 			is_bcc = T;
 
 		local to_split = split_string(to, /,/);
+		#print smtp_debug, fmt ("TO_SPLIT : %s", to_split); # zeek porting disabled
 
-		for ( every_to in to_split )
-			{
+		for ( every_to in to_split ) {
 			local to_n = split_string(to_split[every_to], /</);
-			local to_name = ( |to_n| == 1 ) ? strip(gsub(to_n[0], pat, "")) : strip(gsub(
-			    to_n[1], pat, ""));
+			local to_name = ( |to_n| == 1 ) ? strip(gsub(to_n[0], pat, "")) : strip(gsub(to_n[1], pat, ""));
 			to_name = to_lower(to_name);
 			to_name = strip(gsub(to_name, email_domain, ""));
 
-			if ( to_name !in smtp_activity[mailfrom]$to )
-				{
+			if ( to_name !in smtp_activity[mailfrom]$to ) {
 				add smtp_activity[mailfrom]$to[to_name];
 				add smtp_subject_activity[subject]$recipients[to_name];
-				}
+			}
 
-			if ( to_name !in smtp_subject_activity[subject]$recipients )
-				{
+			if ( to_name !in smtp_subject_activity[subject]$recipients ) {
 				add smtp_subject_activity[subject]$recipients[to_name];
-				}
 			}
 		}
-	return is_bcc;
 	}
+	return is_bcc;
+}
 
 function process_from(mailfrom: string, subject: string, rec: string)
-	{
+{
+	#print smtp_debug, fmt ("from: %s", rec);
 	local fm = split_string(rec, /</);
-	local from = ( |fm| == 1 ) ? strip(gsub(fm[0], pat, "")) : strip(gsub(fm[1],
-	    pat, ""));
+	local from = ( |fm| == 1 ) ? strip(gsub(fm[0], pat, "")) : strip(gsub(fm[1], pat, ""));
 
 	from = to_lower(from);
 
 	if ( rec !in smtp_activity[mailfrom]$from )
 		add smtp_activity[mailfrom]$from[rec];
-	}
+}
 
 function process_reply_to(mailfrom: string, subject: string, rec: string)
-	{
+{
 	local rep_to = split_string(rec, /</);
 	local reply_to: string;
 
-	if ( |rep_to| == 1 )
-		{
+	if ( |rep_to| == 1 ) {
 		reply_to = strip(gsub(rep_to[0], pat, ""));
-		}
-	else
-		{
+	} else {
 		reply_to = strip(gsub(rep_to[1], pat, ""));
-		}
+	}
 
 	reply_to = to_lower(strip(gsub(reply_to, email_domain, "")));
 
+	#print fmt("3) REPLY_to: %s", reply_to);
 
 	if ( reply_to !in smtp_activity[mailfrom]$reply_to )
 		add smtp_activity[mailfrom]$reply_to[reply_to];
-	}
+}
 
 #####@if (! Cluster::is_enabled() || ( Cluster::is_enabled() && Cluster::local_node_type() == Cluster::MANAGER ))
 ### @endif
 
 function check_smtp_thresholds(rec: SMTP::Info)
-	{
-	if ( ! connection_exists(rec$id) )
-		return;
-
-	local c = lookup_connection(rec$id);
+{
 
 	if ( ! rec?$from && ! rec?$mailfrom )
 		return;
+
+	# get the from address of the mailfrom/phisher/spammer
+	#mailfrom = rec?$from ? rec$from : strip(gsub(rec$mailfrom, pat, ""));
 
 	local from = rec?$from ? rec$from : "";
 	local mailfrom = rec?$mailfrom ? rec$mailfrom : clean_sender(from);
@@ -278,6 +304,8 @@ function check_smtp_thresholds(rec: SMTP::Info)
 	if ( /\+caf_=/ in mailfrom )
 		mailfrom = clean_sender(from);
 
+	#if (mailfrom == "")
+	#	print fmt ("empty mailfrom %s -> %s", rec$mailfrom, rec$from);
 
 	local clean_mf = clean_sender(mailfrom);
 
@@ -289,15 +317,15 @@ function check_smtp_thresholds(rec: SMTP::Info)
 	if ( subject == "" )
 		return;
 
-	for ( a in ok_bulk_sender )
-		{
+	for ( a in ok_bulk_sender ) {
 		if ( to_lower(a) == to_lower(rec$subject) )
 			return;
-		}
+	}
+
+	#log_reporter(fmt("check_smtp_thresholds: mailfrom: %s, from: %s", mailfrom, from),0);
 
 	# initialize smtp_activity[mailfrom] record
-	if ( mailfrom !in smtp_activity )
-		{
+	if ( mailfrom !in smtp_activity ) {
 		local activity_rec: smtp_thresholds;
 		smtp_activity[mailfrom] = activity_rec;
 		smtp_activity[mailfrom]$mailfrom = fmt("%s", mailfrom);
@@ -312,32 +340,48 @@ function check_smtp_thresholds(rec: SMTP::Info)
 		smtp_activity[mailfrom]$subject = vector();
 		smtp_activity[mailfrom]$msg_origin_ip = set();
 		smtp_activity[mailfrom]$subject = vector();
-		}
+	}
 
 	smtp_activity[mailfrom]$end_time = rec$ts;
 
 	smtp_activity[mailfrom]$subject[|smtp_activity[mailfrom]$subject|] = subject;
-	add smtp_activity[mailfrom]$msg_origin_ip[rec$path[|rec$path| - 1]];
+	#	print fmt ("%s %s %s", |rec$path|, rec$path[|rec$path|-1], rec$path);
+	if ( rec?$path && |rec$path| > 0 )
+		add smtp_activity[mailfrom]$msg_origin_ip[rec$path[|rec$path| - 1]];
 
-	if ( |smtp_activity[mailfrom]$msg_origin_ip| > 20 )
-		{
+	if ( |smtp_activity[mailfrom]$msg_origin_ip| > 20 ) {
 		local _msg = fmt("Sender: %s recipients: %s, origin: %s", mailfrom,
 		    |smtp_activity[mailfrom]$to|,
 		    smtp_activity[mailfrom]$msg_origin_ip);
-		NOTICE([ $note=ManyMsgOrigins, $msg=_msg, $suppress_for=6hrs, $identifier=cat(
-		    mailfrom) ]);
-		}
+		NOTICE([
+		    $note=ManyMsgOrigins,
+		    $msg=_msg,
+		    $suppress_for=6 hrs,
+		    $identifier=cat(mailfrom)]);
+	}
+
+	#	if (|smtp_activity[mailfrom]$subject| > 120 )
+	#	{
+	#		print fmt ("TOO many subject : %s", |smtp_activity[mailfrom]$subject|);
+	#		local old = smtp_activity[mailfrom]$subject[0] ;
+	#		for (s in smtp_activity[mailfrom]$subject)
+	#		{
+	#			local new = smtp_activity[mailfrom]$subject[s];
+	#			print fmt ("%s: Old: %s, New: %s", s, old, new);
+	#			print (fmt ("levenshtein_distance: %s", levenshtein_distance(old, new)));
+	#			old = smtp_activity[mailfrom]$subject[s] ;
+	#		}
+	#	}
 
 	if ( rec?$from && rec$from !in smtp_activity[mailfrom]$from )
 		add smtp_activity[mailfrom]$from[rec$from];
 
-	if ( subject !in smtp_subject_activity )
-		{
+	if ( subject !in smtp_subject_activity ) {
 		local subject_rec: smtp_subjects;
 		smtp_subject_activity[subject] = subject_rec;
 		smtp_subject_activity[subject]$sender = set();
 		smtp_subject_activity[subject]$recipients = set();
-		}
+	}
 
 	add smtp_subject_activity[subject]$sender[mailfrom];
 
@@ -366,67 +410,81 @@ function check_smtp_thresholds(rec: SMTP::Info)
 
 	local msg = "";
 	msg = generate_threshold_notice(mailfrom);
-	msg += fmt("[LBL recipients: %s] ", site_recipient);
+	msg += fmt("[site recipients: %s] ", site_recipient);
 
-	if ( check_subject_thresh )
-		{
+	if ( check_subject_thresh ) {
+		#print fmt("AAAAAAA: %s", smtp_subject_activity[subject]);
 		msg += fmt(":: SUBJECT: %s", subject);
-		if ( site_email !in mailfrom )
-			{
-			NOTICE([ $note=TargetedSubject, $msg=msg ]);
-			}
-		else if ( site_email in mailfrom && IS_BCC )
-			{
-			NOTICE([ $note=bcc_HighVolumeSubject, $msg=msg ]);
-			}
-		else if ( site_email in mailfrom )
-			{
-			NOTICE([ $note=SubjectMassMail, $msg=msg ]);
-			}
+		if ( site_email !in mailfrom ) {
+			NOTICE([$note=TargetedSubject, $msg=msg]);
+		} else if ( site_email in mailfrom && IS_BCC ) {
+			NOTICE([$note=bcc_HighVolumeSubject, $msg=msg]);
+		} else if ( site_email in mailfrom ) {
+			NOTICE([$note=SubjectMassMail, $msg=msg]);
 		}
+	}
 
 	local n = |smtp_activity[mailfrom]$rcptto|;
 	check_thresh = thresh_check(smtp_threshold, smtp_to_threshold_idx, mailfrom, n);
 
-	if ( check_thresh )
-		{
+	if ( check_thresh ) {
 		msg = generate_threshold_notice(mailfrom);
-		msg += fmt(" Number of LBL recipients: %s", site_recipient);
+		msg += fmt(" Number of site recipients: %s", site_recipient);
 
 		local duration = smtp_activity[mailfrom]$end_time -
 		    smtp_activity[mailfrom]$start_time;
 
-		# TBD: if (|smtp_activity[mailfrom]$subject| < SUBJECT_THRESHOLD && duration < 1 hrs )
+		### TBD: if (|smtp_activity[mailfrom]$subject| < SUBJECT_THRESHOLD && duration < 1 hrs )
 
 		if ( site_email in mailfrom ) # internal sender
-			{
+		    {
 			if ( IS_BCC )
-				NOTICE([ $note=InternalBCCSender, $msg=msg ]);
+				NOTICE([$note=InternalBCCSender, $msg=msg]);
 			else
-				NOTICE([ $note=InternalMassMail, $msg=msg ]);
-			}
-		else
-			{
+				NOTICE([$note=InternalMassMail, $msg=msg]);
+		} else {
 			if ( IS_BCC )
-				NOTICE([ $note=ExternalBCCSender, $msg=msg ]);
+				NOTICE([$note=ExternalBCCSender, $msg=msg]);
 			else
-				NOTICE([ $note=ExternalMassMail, $msg=msg ]);
-			}
+				NOTICE([$note=ExternalMassMail, $msg=msg]);
 		}
 	}
+}
+
+#event force_update_input_logs()
+#{
+#	Input::force_update("bulk_sender");
+#	schedule 60 min { force_update_input_logs() };
+#}
 
 event zeek_init()
-	{
-	Input::add_table([ $source=ok_bulk_sender_ip_feed, $name="bulk_sender",
-	    $idx=BulkSenderIdx, $val=BulkSenderVal, $destination=ok_bulk_sender,
-	    $mode=Input::REREAD, $pred (typ: Input::Event, left: BulkSenderIdx,
-	    right: BulkSenderVal) =
-		{
+{
+	if ( ok_bulk_sender_ip_feed == "" )
+		return;
+
+	Input::add_table([
+	    $source=ok_bulk_sender_ip_feed,
+	    $name="bulk_sender",
+	    $idx=BulkSenderIdx,
+	    $val=BulkSenderVal,
+	    $destination=ok_bulk_sender,
+	    $mode=Input::REREAD,
+	    $pred (typ: Input::Event, left: BulkSenderIdx, right: BulkSenderVal) = {
 		right$mailfrom = clean_sender(right$mailfrom);
 		left$mailfrom = clean_sender(left$mailfrom);
 		return T;
-		} ]);
+	}]);
 
-	#schedule 60 min { force_update_input_logs() };
-	}
+#schedule 60 min { force_update_input_logs() };
+}
 
+event zeek_done()
+{ #for (a in ok_bulk_sender)
+#        print fmt ("%s", a);
+
+#for (a in smtp_subject_activity)
+#	print fmt ("%s %s", a, smtp_subject_activity[a]);
+
+#for (a in smtp_activity)
+#	print fmt ("%s  :  %s", a, smtp_activity[a]);
+}

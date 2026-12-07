@@ -1,9 +1,11 @@
-module SMTPurl;
-
-redef exit_only_after_terminate = F;
-
-redef table_expire_interval = 1secs;
-redef table_incremental_step = 20000;
+@load base/frameworks/notice
+@load base/frameworks/cluster
+@load base/frameworks/input
+@load base/frameworks/files
+@load base/protocols/smtp
+@load base/protocols/http
+@load base/utils/site
+@load base/utils/urls
 
 @load ./base-vars.zeek
 @load ./email-alerts-batch.zeek
@@ -25,7 +27,7 @@ redef table_incremental_step = 20000;
 @load ./smtp-thresholds.zeek
 @load ./smtp-file-download.zeek
 
-@load ./smtp-decode-rfc2047.zeek
-
-@load ./configure-variables-in-this-file.zeek
-#@load ./smtp-notice-policies
+# Site settings, when present (not part of the public package).
+@if ( file_size(fmt("%s/site.zeek", @DIR)) >= 0 )
+@load ./site.zeek
+@endif

@@ -1,0 +1,3 @@
+tests/.tmp/
+tests/.btest.failed.dat
+tests/diag.log

@@ -1,17 +1,26 @@
 module SMTPurl;
 
 export {
-	redef Config::config_files +=  { fmt ("%s/feeds/SMTPurl", @DIR), };
+
+	## What counts as a link in a message. Declared here, before
+	## find_all_urls() below, so that it is this pattern that is used and
+	## not Zeek's url_regex, which only stops at a blank and so takes the
+	## line break and the next word, or the rest of an HTML tag, with it.
+	const url_regex = /^https?:\/\/([a-z0-9A-Z]+(:[a-zA-Z0-9]+)?@)?[-a-z0-9A-Z\-]+(\.[-a-z0-9A-Z\-]+)*((:[0-9]+)?)(\/[a-zA-Z0-9;:\/\.\-_+%~?&amp;@=#\(\)]*)?/;
 
 	global log_stats: event();
-	global site_domain: pattern = /lbl\.gov/ &redef;
-	global site_sub_domains: pattern = /lbl\.gov/ &redef;
+	## Your domains, for BogusSiteURL: a URL whose host contains site_domain
+	## but is not one of your hosts (site_sub_domains) looks like yours and
+	## is not. The defaults match nothing.
+	global site_domain: pattern = /^$/ &redef;
+	global site_sub_domains: pattern = /^$/ &redef;
 
-	#global ENABLE_DATA_BACKEND=T;
+	#global ENABLE_DATA_BACKEND=T; 
 	global OPTIMIZATION: bool = F &redef;
 
 	global log_reporter: function(msg: string, debug: count);
 	global SMTPurl::check_db_read_status: event();
+
 
 	global START_PROCESSING = F;
 	global FINISHED_READING_SMTP_FROM = F;
@@ -48,17 +57,17 @@ function log_reporter(msg: string, debug: count)
 	}
 }
 
-### we need a mechanism to read data from postgres tables
-### before we start processing traffic otherwise
-### there is a race-condition where (domain, email, name etc)
-### might be seen in network before we read from the DB causing
-### state issues
+### we need a mechanism to read data from postgres tables 
+### before we start processing traffic otherwise 
+### there is a race-condition where (domain, email, name etc) 
+### might be seen in network before we read from the DB causing 
+### state issues 
 ### we rather not process traffic than have incorrect entires in the table
 
 event zeek_init() &priority=1
-{ #suspend_processing();
+{ #suspend_processing(); 
 #log_reporter(fmt("SUSPENDED PROCESSING .............."),0);
-#schedule 1 sec { SMTPurl::check_db_read_status()}  ;
+#schedule 1 sec { SMTPurl::check_db_read_status()}  ; 
 }
 
 event SMTPurl::check_db_read_status()
@@ -84,8 +93,8 @@ event SMTPurl::check_db_read_status()
 		log_reporter(fmt("CONTINUE PROCESSING .............."), 0);
 		START_PROCESSING = T;
 	}
-#else
-#	schedule 10 sec { SMTPurl::check_db_read_status()}  ;
+#else 
+#	schedule 10 sec { SMTPurl::check_db_read_status()}  ; 
 }
 
 export {
@@ -129,7 +138,7 @@ export {
 
 	global smtp_from: table[string] of from_rec;
 
-	#########
+	######### 
 
 	type from_name_rec_idx: record {
 		from_name: string;
@@ -169,7 +178,7 @@ export {
 
 	########
 
-	#### recording how many emails reach name/email gets
+	#### recording how many emails reach name/email gets 
 	type recv_to_name_idx: record {
 		name: string;
 	};
@@ -181,7 +190,7 @@ export {
 
 	global email_recv_to_name: table[string] of recv_to_name = table();
 
-	#######
+	####### 
 
 	type recv_to_address_idx: record {
 		address: string;
@@ -194,7 +203,7 @@ export {
 
 	global email_recv_to_address: table[string] of recv_to_address = table();
 
-	#########
+	######### 
 
 	type smtp_rec: record {
 		ts: time;
@@ -220,14 +229,14 @@ export {
 		referrer: string_vec &optional;
 	};
 
-	### function which runs the main-logic once data collection is done
+	### function which runs the main-logic once data collection is done 
 	global SMTPurl::run_heuristics: function(link: string, mail_info: mi,
 	    c: connection);
 
 	### expire function for mail_links table - kicks in to handle what to do wiht expired URLs
-	### 1) we log them to a database for future
-	### 2) add to a bloom filter
-	### 3) we use read expire so we only keep popular urls are in table and less seen go to store
+	### 1) we log them to a database for future 
+	### 2) add to a bloom filter 
+	### 3) we use read expire so we only keep popular urls are in table and less seen go to store 
 
 	global mail_links_expire_func: function(t: table[string] of mi, link: string)
 	    : interval;
@@ -241,7 +250,7 @@ export {
 	global tmp_link_cache: table[string] of connection &create_expire=7 days
 	    &expire_func=tmp_link_cache_expire;
 
-	############### AddressBook ###########
+	############### AddressBook ########### 
 
 	type addressbook_rec_idx: record {
 		owner_email: string &default="";
@@ -256,12 +265,12 @@ export {
 
 	global AddressBook: table[string] of addressbook_rec;
 
-	########## base functions ##########
+	########## base functions ########## 
 
 	global get_email_address: function(sender: string): string;
 	global get_email_name: function(sender: string): string;
 
-	#### log-smtp-urls
+	#### log-smtp-urls 
 	global suspicious_text_in_body: pattern = /phish/ &redef;
 }
 
@@ -305,35 +314,9 @@ function extract_host(url: string): string
 }
 
 # Extracts URLs discovered in arbitrary text.
-# Uses chunked processing to work around Zeek's find_all
-# failing on large binary blobs (e.g. ZIP attachments in MIME data).
 function find_all_urls(s: string): string_set
 {
-	local len = |s|;
-	# For small strings, use find_all directly
-	if ( len <= 8192 )
-		return find_all(s, url_regex);
-
-	# For large strings, process in overlapping chunks
-	local chunk_size = 8192;
-	local overlap = 512;
-	local result: set[string] = set();
-	local offset = 0;
-
-	while ( offset < len ) {
-		local end = offset + chunk_size;
-		if ( end > len )
-			end = len;
-		local chunk = sub_bytes(s, offset + 1, end - offset);
-		local urls = find_all(chunk, url_regex);
-		for ( u in urls )
-			add result[u];
-		offset = end - overlap;
-		if ( end >= len )
-			break;
-	}
-
-	return result;
+	return find_all(s, url_regex);
 }
 
 # Extracts URLs discovered in arbitrary text without
@@ -384,8 +367,8 @@ function get_email_name(sender: string): string
 
 	local result = strip(split_string(s, / </)[0]);
 
-	#### if there is no name, we use email address as name
-	### else a blank name causes confusion in analysis
+	#### if there is no name, we use email address as name 
+	### else a blank name causes confusion in analysis 
 	if ( result == "" )
 		return get_email_address(sender);
 

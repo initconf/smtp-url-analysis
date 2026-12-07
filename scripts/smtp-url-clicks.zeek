@@ -14,7 +14,7 @@ export {
 
 	global SMTPurl::w_m_url_click: event(link: string, mail_info: mi,
 	    c: connection);
-	global track_post_requests: table[addr] of string &create_expire=2 days &redef; # todo synchronized
+	global track_post_requests: table[addr] of string &create_expire=2 days &redef; # todo synchronized 
 
 	global process_link_in_bloom: function(link: string, c: connection);
 }
@@ -45,7 +45,7 @@ event http_message_done(c: connection, is_orig: bool, stat: http_message_stat)
 #event HTTP::log_http(rec: HTTP::Info) &priority=-6
 {
 	if ( is_orig ) {
-		#log_reporter(fmt("EVENT: http_message_done: VARS: c: %s", c$http),10);
+		#log_reporter(fmt("EVENT: http_message_done: VARS: c: %s", c$http),10); 
 		check_smtpurl_in_http(c$http);
 	}
 }
@@ -58,7 +58,7 @@ function check_smtpurl_in_http(rec: HTTP::Info)
 	local link_in_bloom = F;
 	local link = SMTPurl::build_url_http(rec);
 
-	# check against mail_links table
+	# check against mail_links table 
 
 	if ( link in mail_links )
 		is_link_clicked = T;
@@ -68,11 +68,11 @@ function check_smtpurl_in_http(rec: HTTP::Info)
 	if ( seen > 0 )
 		link_in_bloom = T;
 
-	### see if this HTTP URL is a 'smtp url' and of interest
+	### see if this HTTP URL is a 'smtp url' and of interest 
 	if ( ! link_in_bloom && link !in mail_links )
 		return;
 
-	### if HTTP connection info exists
+	### if HTTP connection info exists 
 	if ( ! connection_exists(rec$id) ) {
 		log_reporter(fmt("POTENTIAL PROBLEM: No connection_exists for %s", rec), 0);
 	#return;
@@ -83,24 +83,24 @@ function check_smtpurl_in_http(rec: HTTP::Info)
 	local src = rec$id$orig_h;
 	local dst = rec$id$resp_h;
 
-	# if URL is in mail_links ie active  usual process route
-	# else see if we can pull mail_info for this URL from the mail_links_db
+	# if URL is in mail_links ie active  usual process route 
+	# else see if we can pull mail_info for this URL from the mail_links_db 
 
 	if ( link_in_bloom ) {
 		process_link_in_bloom(link, c);
 		log_reporter(fmt("check_smtpurl_in_http BLOOM LINK: %s", link), 0);
 		is_link_clicked = T;
 	} else if ( link in mail_links ) {
-		## send to manager for processing
+		## send to manager for processing 
 		log_reporter(fmt("check_smtpurl_in_http ACTIVE LINK: %s", link), 0);
 		@if ( Cluster::is_enabled() && Cluster::local_node_type() != Cluster::MANAGER )
-		Broker::publish(Cluster::manager_topic, SMTPurl::w_m_url_click, link, SMTPurl::mail_links[link], c);
+		Cluster::publish(Cluster::manager_topic, SMTPurl::w_m_url_click, link, SMTPurl::mail_links[link], c);
 		@else
 		event SMTPurl::w_m_url_click(link, SMTPurl::mail_links[link], c);
 		@endif
 		is_link_clicked = T;
 	} else
-		### just a failsafe
+		### just a failsafe  
 		return;
 
 	if ( is_link_clicked && ( dst !in track_post_requests ) ) {
@@ -134,7 +134,7 @@ function check_smtpurl_in_http(rec: HTTP::Info)
 			# we need to sync mail_links across the cluster
 
 @if ( Cluster::is_enabled() && Cluster::local_node_type() != Cluster::MANAGER )
-			Broker::publish(Cluster::manager_topic, SMTPurl::w_m_smtpurls_new, link, mail_links[c$http$referrer]);
+			Cluster::publish(Cluster::manager_topic, SMTPurl::w_m_smtpurls_new, link, mail_links[c$http$referrer]);
 @else
 			event SMTPurl::w_m_smtpurls_new(link, mail_links[c$http$referrer]);
 @endif
@@ -144,9 +144,9 @@ function check_smtpurl_in_http(rec: HTTP::Info)
 
 function process_link_in_bloom(link: string, c: connection)
 {
-	### log_reporter(fmt("BLOOOOOOOMED LINK CLICKED: %s", link),0);
+	### log_reporter(fmt("BLOOOOOOOMED LINK CLICKED: %s", link),0); 
 	@if ( Cluster::is_enabled() && Cluster::local_node_type() != Cluster::MANAGER )
-	Broker::publish(Cluster::manager_topic, SMTPurl::w_m_url_click_in_bloom, link, c);
+	Cluster::publish(Cluster::manager_topic, SMTPurl::w_m_url_click_in_bloom, link, c);
 	@else
 	event SMTPurl::w_m_url_click_in_bloom(link, c);
 	@endif

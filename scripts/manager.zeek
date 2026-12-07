@@ -18,12 +18,12 @@ event SMTP::log_smtp(rec: SMTP::Info) &priority=-5
 		return;
 
 	### if standalone then we check on bro node else we deligate manager to handle this
-	@if ( Cluster::is_enabled() && Cluster::local_node_type() != Cluster::MANAGER )
-		Broker::publish(Cluster::manager_topic, SMTPurl::new_smtp_rec, rec);
-	@else
-		check_smtp_thresholds(rec);
-		#process_addressbook(rec);
-	@endif
+@if ( Cluster::is_enabled() && Cluster::local_node_type() != Cluster::MANAGER )
+	Cluster::publish(Cluster::manager_topic, SMTPurl::new_smtp_rec, rec);
+@else
+	check_smtp_thresholds(rec);
+	#process_addressbook(rec);
+@endif
 }
 
 @if ( ( Cluster::is_enabled() && Cluster::local_node_type() == Cluster::MANAGER ) || ! Cluster::is_enabled() )

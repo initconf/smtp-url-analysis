@@ -1,74 +1,34 @@
-module SMTPurl;
+# Example settings. This file is not loaded by the package: copy what you need
+# into your own site policy (local.zeek), after the package is loaded.
 
-#### send emails to this address
-redef batch_notice_email = "";
+# Your domains. A link whose host contains site_domain without being one of
+# your hosts (site_sub_domains) raises BogusSiteURL, for example
+# http://www.example.com.login.example.net/.
+redef SMTPurl::site_domain = /example\.com/;
+redef SMTPurl::site_sub_domains = /(^|\.)example\.com(:[0-9]+)?$/;
 
-#ignore the links seen in email
-#redef link_already_seen += { "*\.example\.net\/", "*\.gro\.org\/"};
+# Addresses at your site: internal senders, and recipients counted as yours.
+redef SMTPurl::site_email = /@(.*\.)?example\.com/;
 
-redef suspicious_file_types +=
-    /\.xls$|\.pdf$|\.doc$|\.docx$|\.rar$|\.exe$|\.zip$/;
+# Links.
+redef SMTPurl::suspicious_text_in_url += /\/auth\/view\/share\/|LoginVerification\.php/;
+redef SMTPurl::suspicious_file_types += /\.xls$|\.doc$|\.docx$|\.rar$|\.exe$|\.zip$/;
+redef SMTPurl::ignore_file_types += /\.gif$|\.jpg$|\.css$/;
+redef SMTPurl::ignore_fp_links += /lists\.example\.com/;
 
-#redef ignore_file_types += /\.gif$|\.png$|\.jpg$|\.xml$|\.PNG$|\.jpeg$|\.css$/ ;
-redef ignore_file_types += /blahblhablhalblh/;
-redef ignore_fp_links += /\.r87\.com\/|GALAKA\.com|support\.proofpoint\.com/;
+# Mail that is not looked at: your own alert mail, and your relays.
+redef SMTPurl::ignore_mailfroms += /zeek@/;
+redef SMTPurl::ignore_mail_originators += { 192.0.2.0/24 };
 
-### ignore alerts from emails originating from these subnets
-### these should be ideally subnets where your mail relays are kept
-### this is because we don't want bro to generate an alert for an alert its sending out
-#redef ignore_mail_originators += { 1.1.1.1/24, 2.2.2.0/24} ;
+# Text in a message body that, together with "click here", raises MsgBody.
+redef SMTPurl::suspicious_text_in_body += /[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]/;
 
-redef ignore_mailfroms += /zeek@/;
-redef ignore_notification_emails += { "zeek-alerts@site.org",  };
+# Feeds (tab-separated, see the README). Unset: not read.
+redef SMTPurl::smtp_indicator_feed = "/path/to/smtp_malicious_indicators.out";
+redef SMTPurl::ok_bulk_sender_ip_feed = "/path/to/ok_bulk_senders";
 
-redef ignore_site_links += /example\.net\/|example\.net$|blah\.org\/|blah\.org$/ &redef;
+# Downloads from a clicked link that raise FileDownload.
+redef SMTPurl::watch_mime_types += /application\/java-archive|application\/msword|application\/pdf/;
 
-redef suspicious_text_in_url += /auth\.site\.org\.[a-zA-Z0-9]+(\/)?|login\.site\.orig\.[a-zA-Z0-9]+(\/)?|googledoc|googledocs|wrait\.ru/;
-redef suspicious_text_in_url += /www\.foxterciaimobiliaria\.com\.br/;
-redef suspicious_text_in_body += /[Pp][Ee][Rr][Ss][Oo][Nn][Aa][Ll] [Ee][Mm][Aa][Ll]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Uu][Ss][Ee][Rr] [Nn][Aa][Mm][Ee]|[Uu][Ss][Ee][Rr][Nn][Aa][Mm][Ee]/;
-
-######################### define your sites domains
-##### for example example.com etc goes here
-#### since regex cannot be compiled at runtime (yet) we need to define both variables
-#####
-redef site_domain: pattern = /aa\.test|testing\.com|example\.com|lbl\.gov/
-    &redef;
-redef site_sub_domains: pattern =
-    /.*\.(aa\.test|lbl\.gov|lbnl\.us|es\.net\.)(:[0-9]+|$)/ &redef;
-
-######### ignore links
-redef SMTPurl::ignore_fp_links +=
-    /proofpoint\.com|GLAKA\.COM|groups\.google\.com\/a\/site\.org\//;
-
-##### suspicious links
-redef SMTPurl::suspicious_text_in_url += /dropbox\/proposal\//;
-
-redef SMTPurl::suspicious_text_in_url += /\/dropbox\/index\.php|\/certificates\/dropbox|\/dropbox\/proposal\/|\/Dropbox\/dropbox|\/dropbox\/proposal|\/Dropbox\/dropbox\/|\/dropbox\/dpbx\/|\/dropbox\/dropbox\/|\/css\/dropbox\/|\/dropbox\/dropboxcont\.html|\/dropbox\/dpbx|\/db\/box\/|\/themes\/dropbox\/|\/secure-dropbox\/document\/|\/js\/dropbox\/|\/fonts\/dropbox\/|\/fonts\/DBZP\/Dropbox\/dropbox\/|\/dropbox\/dropbox|\/dropbox\/dpbx\/index\.php|\/countto\/dropboxjancag\/|\/certificates\/dropbox\/|\/fonts\/DBZP\/Dropbox\/dropbox|\/dropboxlocation\/|\/dropboxhq\/spool\/index\.php|\/dropbox\/dropbox\/dropbox\/|\/css\/dropbox/;
-
-redef SMTPurl::suspicious_text_in_url +=
-    /\/auth\/view\/share\/|\/drive\/auth\/share\//;
-
-# dropbox phish
-
-redef SMTPurl::suspicious_text_in_url += /new\/dropbox\/proposal\/LoginVerification\.php|new\/dropbox\/proposal\/|LoginVerification\.php/;
-redef SMTPurl::suspicious_text_in_url += /auth\.login\.php|authberkeleyedu/;
-
-############ smtp-malicious-indicators ##############
-### A cron scraps various smtp related indicators from investigations
-### and dumps into this file to be matched with smtp traffic no -need
-### to classify indicators as sender, subject, recipient, md5 etc
-### just dump all the indicators in the file below in format:
-### #fields indicator<tab>description
-### see: ../scripts/feeds/smtp_malicious_indicators.out for sample
-### you can continue populate above file or redef one below as needed
-#########################################################################
-
-redef SMTPurl::smtp_indicator_feed = fmt( "%s/feeds/smtp_malicious_indicators.out", @DIR);
-
-#redef SMTPurl::smtp_indicator_feed = "smtp_malicious_indicators.out";
-
-################ configure what downloads to watch for #################
-
-redef SMTPurl::watch_mime_types += /application\/x-dosexec/;
-
-redef SMTPurl::watch_mime_types += /application\/java-archive|application\/msword|application\/pdf|application\/postscript|application\/x-7z-compressed|application\/x-bittorrent|application\/x-bzip2|application\/x-dosexec|application\/x-gzip|application\/x-hdf|application\/x-shockwave-flash|application\/x-xar|application\/x-xz|application\/zip|text\/x-php/;
+# Skip https links and ignored file types early (they cannot be seen clicked).
+redef SMTPurl::OPTIMIZATION = T;

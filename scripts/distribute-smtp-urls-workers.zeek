@@ -76,13 +76,13 @@ function mail_links_expire_func(t: table[string] of mi, link: string): interval
 		return 0 secs;
 	}
 
-	### time to write to the database now
+	### time to write to the database now 
 
 @ifdef ( SMTPurl::sql_write_mail_links_db )
 	if ( SMTPurl::sql_write_mail_links_db(link, t[link]) ) {
 		bloomfilter_add(mail_links_bloom, link);
 		@if ( Cluster::is_enabled() && Cluster::local_node_type() == Cluster::MANAGER )
-		Broker::publish(Cluster::worker_topic, SMTPurl::m_w_add_url_to_bloom, link);
+		Cluster::publish(Cluster::worker_topic, SMTPurl::m_w_add_url_to_bloom, link);
 		@else
 		event SMTPurl::m_w_add_url_to_bloom(link);
 		@endif
@@ -146,7 +146,7 @@ event SMTPurl::process_smtp_urls(c: connection, url: string)
 	if ( link !in mail_links ) {
 		mail_links[link] = mail_info;
 @if ( Cluster::is_enabled() && Cluster::local_node_type() != Cluster::MANAGER )
-		Broker::publish(Cluster::manager_topic, SMTPurl::w_m_smtpurls_new, link, mail_info);
+		Cluster::publish(Cluster::manager_topic, SMTPurl::w_m_smtpurls_new, link, mail_info);
 @else
 		event SMTPurl::w_m_smtpurls_new(link, mail_info);
 @endif
@@ -163,7 +163,7 @@ event SMTPurl::w_m_smtpurls_new(link: string, mail_info: mi)
 
 	### send to all workers
 	@if ( Cluster::is_enabled() && Cluster::local_node_type() == Cluster::MANAGER )
-	Broker::publish(Cluster::worker_topic, SMTPurl::m_w_smtpurls_add, link, mail_info);
+	Cluster::publish(Cluster::worker_topic, SMTPurl::m_w_smtpurls_add, link, mail_info);
 	@else
 	event SMTPurl::m_w_smtpurls_add(link, mail_info);
 	@endif

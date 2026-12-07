@@ -81,6 +81,9 @@ event Input::end_of_data(name: string, source: string)
 
 event zeek_init() &priority=10
 {
+	if ( smtp_indicator_feed == "" )
+		return;
+
 	Input::add_table([
 	    $source=smtp_indicator_feed,
 	    $name="smtp_malicious_indicators",
@@ -92,7 +95,7 @@ event zeek_init() &priority=10
 
 event SMTP::log_smtp(rec: SMTP::Info)
 {
-	#log_reporter(fmt("EVENT: SMTP::log_smtp: VARS: rec: %s", rec),10);
+	#log_reporter(fmt("EVENT: SMTP::log_smtp: VARS: rec: %s", rec),10); 
 
 	if ( ! connection_exists(rec$id) )
 		return;
@@ -107,7 +110,7 @@ event SMTP::log_smtp(rec: SMTP::Info)
 				NOTICE([
 				    $note=Malicious_rcptto,
 				    $msg=fmt("Malicious rectto :: %s, %s", smtp_malicious_indicators[rcptto], rcptto),
-				    $email_body_sections = vector(fmt("MessageID: %s", rec$msg_id)),
+				    $email_body_sections = vector(fmt("MessageID: %s", rec?$msg_id ? rec$msg_id : "")),
 				    $conn=c,
 				    $sub=rcptto,
 				    $identifier=cat(rcptto),
@@ -123,7 +126,7 @@ event SMTP::log_smtp(rec: SMTP::Info)
 				NOTICE([
 				    $note=Malicious_Mailto,
 				    $msg=fmt("Malicious to:: %s, %s", smtp_malicious_indicators[to], to),
-				    $email_body_sections = vector(fmt("MessageID: %s", rec$msg_id)),
+				    $email_body_sections = vector(fmt("MessageID: %s", rec?$msg_id ? rec$msg_id : "")),
 				    $conn=c,
 				    $sub=to,
 				    $identifier=cat(to),
@@ -138,7 +141,7 @@ event SMTP::log_smtp(rec: SMTP::Info)
 			NOTICE([
 			    $note=Malicious_Mailfrom,
 			    $msg=fmt("Malicious MailFrom :: %s, %s", smtp_malicious_indicators[mailfrom], rec$mailfrom),
-			    $email_body_sections = vector(fmt("MessageID: %s", rec$msg_id)),
+			    $email_body_sections = vector(fmt("MessageID: %s", rec?$msg_id ? rec$msg_id : "")),
 			    $conn=c,
 			    $sub=rec$mailfrom,
 			    $identifier=cat(rec$mailfrom),
@@ -151,7 +154,7 @@ event SMTP::log_smtp(rec: SMTP::Info)
 			NOTICE([
 			    $note=Malicious_from,
 			    $msg=fmt("Malicious Sender :: %s, %s", smtp_malicious_indicators[rec$from], rec$from),
-			    $email_body_sections = vector(fmt("MessageID: %s", rec$msg_id)),
+			    $email_body_sections = vector(fmt("MessageID: %s", rec?$msg_id ? rec$msg_id : "")),
 			    $conn=c,
 			    $sub=rec$from,
 			    $identifier=cat(rec$from),
@@ -163,7 +166,7 @@ event SMTP::log_smtp(rec: SMTP::Info)
 		NOTICE([
 		    $note=Malicious_reply_to,
 		    $msg=fmt("Malicious reply_to:: %s, %s", smtp_malicious_indicators[rec$reply_to], rec$reply_to),
-		    $email_body_sections = vector(fmt("MessageID: %s", rec$msg_id)),
+		    $email_body_sections = vector(fmt("MessageID: %s", rec?$msg_id ? rec$msg_id : "")),
 		    $conn=c,
 		    $sub=rec$reply_to,
 		    $identifier=cat(rec$reply_to),
@@ -174,20 +177,20 @@ event SMTP::log_smtp(rec: SMTP::Info)
 		NOTICE([
 		    $note=Malicious_subject,
 		    $msg=fmt("Malicious Subject:: %s, %s", smtp_malicious_indicators[rec$subject], rec$subject),
-		    $email_body_sections = vector(fmt("MessageID: %s", rec$msg_id)),
+		    $email_body_sections = vector(fmt("MessageID: %s", rec?$msg_id ? rec$msg_id : "")),
 		    $conn=c,
 		    $sub=rec$subject,
 		    $identifier=cat(rec$subject),
 		    $suppress_for=1 mins]);
 	}
 
-	#	if (rec?$decoded_subject && rec$decoded_subject in smtp_malicious_indicators)
-	#        {
-	#                NOTICE([$note=Malicious_Decoded_Subject, $msg=fmt("Known Malicious Decoded Subject:: %s %s, %s, %s", smtp_malicious_indicators[rec$decoded_subject], rec$decoded_subject, rec$from, rec$to),
+	#	if (rec?$decoded_subject && rec$decoded_subject in smtp_malicious_indicators) 
+	#        { 
+	#                NOTICE([$note=Malicious_Decoded_Subject, $msg=fmt("Known Malicious Decoded Subject:: %s %s, %s, %s", smtp_malicious_indicators[rec$decoded_subject], rec$decoded_subject, rec$from, rec$to), 
 	#                                                                $conn=c, $sub=rec$decoded_subject, $identifier=cat(rec$decoded_subject),$suppress_for=1 mins]);
-	#        }
+	#        } 
 
-	##### path is a vector of addr
+	##### path is a vector of addr 
 	if ( rec?$path ) {
 		for ( path in rec$path ) {
 			local ip = fmt("%s", rec$path[path]);
@@ -195,7 +198,7 @@ event SMTP::log_smtp(rec: SMTP::Info)
 				NOTICE([
 				    $note=Malicious_Path,
 				    $msg=fmt("Blacklisted IP in smtp relay Path: %s %s", smtp_malicious_indicators[ip], ip),
-		    	 	    $email_body_sections = vector(fmt("MessageID: %s", rec$msg_id)),
+		    	 	    $email_body_sections = vector(fmt("MessageID: %s", rec?$msg_id ? rec$msg_id : "")),
 				    $conn=c,
 				    $sub=ip,
 				    $identifier=cat(ip),
@@ -204,7 +207,7 @@ event SMTP::log_smtp(rec: SMTP::Info)
 		}
 	}
 }
-##### end of policy
+##### end of policy 
 
 event file_state_remove(f: fa_file) &priority=-3
 {
@@ -222,7 +225,7 @@ event file_state_remove(f: fa_file) &priority=-3
 			local fi = f$info;
 			local n: Notice::Info = Notice::Info(
 			    $note=Malicious_Attachment,
-			    $email_body_sections = vector(fmt("MessageID: %s", rec$msg_id)),
+			    $email_body_sections = vector(fmt("MessageID: %s", rec?$msg_id ? rec$msg_id : "")),
 			    $msg=_msg,
 			    $sub=f$info$filename,
 			    $conn=cc);
@@ -243,7 +246,6 @@ event file_hash(f: fa_file, kind: string, hash: string)
 		f$info$filename in SMTPurl::smtp_malicious_indicators)
 	{
 
-		print fmt ("HEREEEEEEEEEEEEEEEEE");
                 TeamCymruMalwareHashRegistry::do_mhr_lookup(hash, Notice::create_file_info(f));
         }
 
@@ -257,7 +259,7 @@ event SMTPurl::process_smtp_urls(c: connection, url: string)
 		NOTICE([
 		    $note=Malicious_URL,
 		    $msg=fmt("Malicious URL: %s, %s", url, c$smtp),
-		    $email_body_sections = vector(fmt("MessageID: %s", c$smtp$msg_id)),
+		    $email_body_sections = vector(fmt("MessageID: %s", c$smtp?$msg_id ? c$smtp$msg_id : "")),
 		    $conn=c,
 		    $sub=url,
 		    $identifier=cat(url),

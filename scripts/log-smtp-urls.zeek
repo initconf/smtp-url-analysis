@@ -21,10 +21,9 @@ export {
 		MsgBody,
 	};
 
-	#global url_dotted_pattern: pattern = /href.*http:\/\/([[:digit:]]{1,3}\.){3}[[:digit:]]{1,3}.*\"/ ;
+	#global url_dotted_pattern: pattern = /href.*http:\/\/([[:digit:]]{1,3}\.){3}[[:digit:]]{1,3}.*\"/ ; 
 	global url_dotted_pattern: pattern = /([^"#]+)/;
 
-	const url_regex = /https?:\/\/([a-z0-9A-Z]+(:[a-zA-Z0-9]+)?@)?[-a-z0-9A-Z\-]+(\.[-a-z0-9A-Z\-]+)*((:[0-9]+)?)(\/[a-zA-Z0-9;:\/\.\-_+%~?&amp;@=#\(\)]*)?/;
 	#global suspicious_text_in_body: pattern &redef ;
 
 	global log_smtp_urls: function(c: connection, url: string);
@@ -44,13 +43,13 @@ event zeek_init() &priority=5
 
 event SMTPurl::process_smtp_urls(c: connection, url: string)
 {
-	#log_reporter(fmt("EVENT: SMTPurl::process_smtp_urls VARS: url: %s", url),10);
+	#log_reporter(fmt("EVENT: SMTPurl::process_smtp_urls VARS: url: %s", url),10); 
 	log_smtp_urls(c, url);
 }
 
 function log_smtp_urls(c: connection, url: string)
 {
-	#log_reporter(fmt("EVENT: function log_smtp_urls VARS: url: %s", url),10);
+	#log_reporter(fmt("EVENT: function log_smtp_urls VARS: url: %s", url),10); 
 
 	local info: Info;
 
@@ -78,9 +77,7 @@ event mime_all_data(c: connection, length: count, data: string) &priority=-5
 
 	for ( link in urls ) {
 		local url = split_string(link, / /)[0];
-		url = gsub(url, /\]$|\)$|\"$|>$|'$|\\x0d$|\\x0a$/, "");
-		# strip trailing HTML artifacts that may get captured by regex
-		url = gsub(url, /\".*$|>.*$/, "");
+		url = gsub(url, /\]$|\)$/, "");
 		#log_smtp_urls(c, link);
 		event SMTPurl::process_smtp_urls(c, url);
 	}
